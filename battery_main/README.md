@@ -5,7 +5,7 @@
 The notebook defaults to **full**, 120 CPU seconds per search run, five seeds,
 and up to eight single-thread worker processes. Select CPU and choose **Run all**.
 It mounts the Google Drive account you select. Results are saved in
-`MyDrive/PDPCR_Battery_Main_v1/`. Run one runtime per output folder.
+`MyDrive/PDPCR_Battery_Main_v2/`. Run one runtime per output folder.
 
 ## What is compared
 
