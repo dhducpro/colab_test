@@ -2,10 +2,14 @@
 
 [Open the Colab notebook](https://colab.research.google.com/github/dhducpro/colab_test/blob/main/PDPCR_Battery_Main_Comparison.ipynb).
 
-The notebook defaults to **full**, 120 CPU seconds per search run, five seeds,
+The notebook defaults to **full**, 720 CPU seconds (12 minutes) per search run, five seeds,
 and up to eight single-thread worker processes. Select CPU and choose **Run all**.
 It mounts the Google Drive account you select. Results are saved in
-`MyDrive/PDPCR_Battery_Main_v2/`. Run one runtime per output folder.
+`MyDrive/PDPCR_Battery_Main_12min_v1/`. Run one runtime per output folder.
+
+Five seeds give a CPU allowance of one hour per search method per instance.
+TSR and ALNS together allow two CPU hours per instance, plus the fast
+Calvo-adapted run. These are CPU budget ceilings, not elapsed Colab times.
 
 ## What is compared
 
@@ -145,7 +149,7 @@ matplotlib only to display results. From this folder:
 ```sh
 python -B -m unittest discover -v
 python -u run.py --mode smoke --workers 2 --out ../results/battery_main
-python -u run.py --mode full --seconds 120 --seeds 5 --workers 8 --out ../results/battery_main
+python -u run.py --mode full --seconds 720 --seeds 5 --workers 8 --out ../results/battery_main
 python -u run.py --mode summary --out ../results/battery_main
 ```
 
