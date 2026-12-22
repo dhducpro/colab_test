@@ -214,7 +214,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--mode", choices=("full", "pilot", "smoke", "summary"), default="full")
-    parser.add_argument("--seconds", type=float, default=120.)
+    parser.add_argument("--seconds", type=float, default=720.)
     parser.add_argument("--seeds", type=int, default=5)
     parser.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 1))
     parser.add_argument("--capacity-factor", type=float, default=1.15)
