@@ -1,3 +1,11 @@
+# Battery main comparison (TSR / Calvo-adapted / ALNS)
+
+[Open the main-comparison Colab notebook](https://colab.research.google.com/github/dhducpro/colab_test/blob/main/PDPCR_Battery_Main_Comparison.ipynb).
+
+Default: 30 instances, 5 seeds for TSR/ALNS and one deterministic Calvo-adapted run per instance (330 runs), 120 CPU seconds per run, Drive resume and independent route/energy/synchronization validation. Read [the protocol and adaptation notes](battery_main/README.md) before describing the baselines in a manuscript.
+
+---
+
 # PDP-CR experiments
 
 Open [PDPCR_Hung_Study_Colab.ipynb](https://colab.research.google.com/github/dhducpro/colab_test/blob/main/PDPCR_Hung_Study_Colab.ipynb), select CPU, and choose a mode in cell 2. The default runs LR108 with five seeds and 600 CPU seconds per seed. Result JSON files include the input hash, code hash, robot routes, feasibility-checked makespan, full saved best-so-far trace, and GA diversity statistics.
