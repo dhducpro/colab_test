@@ -10,6 +10,7 @@ import unittest
 
 from inputs import NAMES, load
 from methods import (calvo_adapted, destroy_tasks, repair_tasks, solve_tsr, solve_alns)
+from genetic import solve_ga
 from pdpcr.battery import minimum_capacity, to_vendor, verify_routes
 from pdpcr.core import Instance
 from report import export
@@ -32,7 +33,7 @@ def vendor(ins, q, theta):
 
 class TestMethods(unittest.TestCase):
     def test_design_and_all_common_initial_schedules(self):
-        self.assertEqual(len(plan(NAMES, list(range(5)))), 330)
+        self.assertEqual(len(plan(NAMES, list(range(5)))), 480)
         self.assertEqual(sum(m == "Calvo-adapted" for _,_,m in plan(NAMES, list(range(5)))), 30)
         for name in NAMES:
             ins = load(name)
@@ -73,7 +74,7 @@ class TestMethods(unittest.TestCase):
         inst = vendor(ins,10,3)
         initial = calvo_adapted(inst)
         original = deepcopy(initial[2])
-        for solver in (solve_tsr,solve_alns):
+        for solver in (solve_tsr,solve_alns,solve_ga):
             start = process_time()
             result = solver(inst,initial,0,start+5,start,max_iterations=30)
             self.assertEqual(initial[2],original)
@@ -86,7 +87,7 @@ class TestMethods(unittest.TestCase):
 
     def test_real_cpu_stop_and_replay(self):
         cfg = manifest(["lc102"],[0],1.5,1.15,15)
-        for method in ("Calvo-adapted","TSR","ALNS"):
+        for method in ("Calvo-adapted","TSR","ALNS","GA"):
             job = ("lc102",0,method)
             row = run_one(job,cfg)
             validate(row,job,cfg)
@@ -104,7 +105,7 @@ class TestMethods(unittest.TestCase):
                 row = run_one(job,cfg)
                 saved.append(row)
                 atomic(jobs_folder/(key(job)+".json"),dict(row,checksum=digest(row)))
-            self.assertEqual(len(restore(jobs_folder,cfg)),5)
+            self.assertEqual(len(restore(jobs_folder,cfg)),7)
             export(saved[:-1],out,[0,1])
             with (out/"main_table.csv").open() as f:
                 self.assertEqual(len(list(csv.DictReader(f))),0)
@@ -114,7 +115,19 @@ class TestMethods(unittest.TestCase):
             with (out/"instances.csv").open() as f:
                 rows = list(csv.DictReader(f))
             self.assertEqual({r["method"]:int(r["runs"]) for r in rows},
-                             {"TSR":2,"ALNS":2,"Calvo-adapted":1})
+                             {"TSR":2,"ALNS":2,"GA":2,"Calvo-adapted":1})
+            with (out/"main_table.csv").open() as f:
+                main = list(csv.DictReader(f))[0]
+            self.assertAlmostEqual(float(main['ga_mean']),
+                                   sum(r['final']['makespan'] for r in saved if r['method']=='GA')/2)
+            with (out/"paired.csv").open() as f:
+                pairs = list(csv.DictReader(f))
+            self.assertEqual(len(pairs),4)
+            self.assertEqual({p['reference'] for p in pairs},{'ALNS','GA'})
+            with (out/"anytime.csv").open() as f:
+                snapshots = list(csv.DictReader(f))
+            self.assertEqual(len(snapshots),7)
+            self.assertTrue(all(float(r['cpu_s'])==5 for r in snapshots))
             row = saved[0]
             row["final"]["makespan"] += 1
             atomic(jobs_folder/(key(jobs[0])+".json"),dict(row,checksum=digest(row)))

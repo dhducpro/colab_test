@@ -47,7 +47,7 @@ def manifest(names, seeds, seconds, capacity_factor, recharge_time, max_iteratio
     files = list(ROOT.rglob("*.py")) + [ROOT / "inputs.json"]
     hashes = {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
               for p in files if not p.name.startswith("test_") and "__pycache__" not in p.parts}
-    info = dict(protocol="battery-main-v1", names=names, seeds=seeds, methods=METHODS,
+    info = dict(protocol="battery-main-v2-ga", names=names, seeds=seeds, methods=METHODS,
                 cpu_seconds=seconds, capacity_factor=capacity_factor, recharge_time=recharge_time,
                 max_iterations=max_iterations, polish_fraction=.1, files=hashes,
                 jobs=plan(names, seeds))
@@ -194,7 +194,7 @@ def run(args):
         print(f"Output: {out}\nMode={args.mode}, workers={args.workers}, "
               f"CPU budget={seconds:g}s/run (includes construction and charge refinement).\n"
               f"Planned {len(jobs)} runs; validated {len(done)}. "
-              f"Calvo-adapted runs once/instance; TSR and ALNS use {len(seeds)} seeds.", flush=True)
+              f"Calvo-adapted runs once/instance; TSR, ALNS and GA use {len(seeds)} seeds.", flush=True)
         if len(done) == len(jobs):
             return
         ctx = multiprocessing.get_context("spawn")
@@ -214,7 +214,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--mode", choices=("full", "pilot", "smoke", "summary"), default="full")
-    parser.add_argument("--seconds", type=float, default=720.)
+    parser.add_argument("--seconds", type=float, default=120.)
     parser.add_argument("--seeds", type=int, default=5)
     parser.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 1))
     parser.add_argument("--capacity-factor", type=float, default=1.15)

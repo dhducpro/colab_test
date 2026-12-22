@@ -1,4 +1,4 @@
-"""Three solvers for exactly the same cooperative-robot battery model.
+"""Solvers for exactly the same cooperative-robot battery model.
 
 Calvo-adapted is our specialization of Algorithms 1--2 of Calvo & Capitan
 (T-RO 2025), not their original software. ALNS is a study implementation,
@@ -18,7 +18,7 @@ from pdpcr.battery_moves import (
 from vendor.battery_warehouse import ts_battery as ts
 from tsr_reference import I1, I2, BETA
 
-METHODS = ("Calvo-adapted", "TSR", "ALNS")
+METHODS = ("Calvo-adapted", "TSR", "ALNS", "GA")
 EPS = 1e-9
 
 

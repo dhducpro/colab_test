@@ -22,7 +22,7 @@ def write_csv(path, columns, rows):
 def export(records, out, seeds):
     out = Path(out)
     groups = defaultdict(dict)
-    runs, traces = [], []
+    runs, traces, anytime = [], [], []
     for r in sorted(records, key=lambda x: (x["instance"], x["method"], x["seed"])):
         key = r["method"], r["seed"]
         if key in groups[r["instance"]]:
@@ -40,6 +40,13 @@ def export(records, out, seeds):
                          cpu=r["environment"]["cpu"]))
         traces.extend(dict(instance=r["instance"], method=r["method"], seed=r["seed"],
                            cpu_s=t, iteration=i, best_makespan=z) for t, i, z in r["trace"])
+        checkpoints = sorted({float(r["budget_s"]),
+                              *(t for t in (30, 60, 120, 300, 600, 720) if t <= r["budget_s"])})
+        for checkpoint in checkpoints:
+            available = [z for t, _, z in r["trace"] if t <= checkpoint]
+            anytime.append(dict(instance=r["instance"], method=r["method"], seed=r["seed"],
+                                cpu_s=checkpoint, best_makespan=available[-1] if available else "",
+                                solver_finished=int(r["solver_cpu_s"] <= checkpoint)))
     partial, complete, paired = [], [], []
     for name, group in sorted(groups.items()):
         required = {(m, s) for m in METHODS for s in ([0] if m == "Calvo-adapted" else seeds)}
@@ -63,21 +70,23 @@ def export(records, out, seeds):
             if done:
                 complete.append(row)
         for seed in seeds:
-            if ("TSR", seed) in group and ("ALNS", seed) in group:
-                t, a = group["TSR", seed], group["ALNS", seed]
-                paired.append(dict(instance=name, seed=seed, complete=int(done),
-                                   tsr=t["final"]["makespan"], alns=a["final"]["makespan"],
-                                   initial_hash=t["initial_hash"],
-                                   gain_pct=100*(a["final"]["makespan"]-t["final"]["makespan"])
-                                   /a["final"]["makespan"]))
+            for reference in ("ALNS", "GA"):
+                if ("TSR", seed) in group and (reference, seed) in group:
+                    t, a = group["TSR", seed], group[reference, seed]
+                    paired.append(dict(instance=name, seed=seed, reference=reference,
+                                       complete=int(done), tsr=t["final"]["makespan"],
+                                       reference_makespan=a["final"]["makespan"],
+                                       initial_hash=t["initial_hash"],
+                                       gain_pct=100*(a["final"]["makespan"]-t["final"]["makespan"])
+                                       /a["final"]["makespan"]))
     main_table = []
     names = sorted({r["instance"] for r in complete})
     for name in names:
         rows = {r["method"]: r for r in complete if r["instance"] == name}
         row = dict(instance=name, n=rows["TSR"]["n"])
-        for method, label in (("Calvo-adapted", "calvo"), ("TSR", "tsr"), ("ALNS", "alns")):
+        for method, label in (("Calvo-adapted", "calvo"), ("TSR", "tsr"), ("ALNS", "alns"), ("GA", "ga")):
             row.update({label + "_" + k: rows[method][k] for k in ("mean", "sd", "best", "cpu_s")})
-        for label in ("calvo", "alns"):
+        for label in ("calvo", "alns", "ga"):
             row["tsr_gain_vs_" + label + "_pct"] = 100*(row[label+"_mean"]-row["tsr_mean"])/row[label+"_mean"]
         main_table.append(row)
     summary, comparisons = [], []
@@ -92,7 +101,7 @@ def export(records, out, seeds):
                                     recharges=fmean(r["recharges"] for r in rows),
                                     cpu_s=fmean(r["cpu_s"] for r in rows)))
         tsr = {r["instance"]: r for r in complete if r["method"] == "TSR" and predicate(r["n"])}
-        for reference in ("Calvo-adapted", "ALNS"):
+        for reference in ("Calvo-adapted", "ALNS", "GA"):
             rows = [r for r in complete if r["method"] == reference and r["instance"] in tsr]
             if not rows:
                 continue
@@ -114,11 +123,14 @@ def export(records, out, seeds):
                           "sd","best","worst","wait","recharges","total_energy","cpu_s"), complete),
         ("main_table.csv", ("instance","n","calvo_mean","calvo_sd","calvo_best","calvo_cpu_s",
                             "tsr_mean","tsr_sd","tsr_best","tsr_cpu_s","alns_mean","alns_sd",
-                            "alns_best","alns_cpu_s","tsr_gain_vs_calvo_pct","tsr_gain_vs_alns_pct"), main_table),
+                            "alns_best","alns_cpu_s","ga_mean","ga_sd","ga_best","ga_cpu_s",
+                            "tsr_gain_vs_calvo_pct","tsr_gain_vs_alns_pct","tsr_gain_vs_ga_pct"), main_table),
         ("summary.csv", ("scale","method","instances","mean","wait","recharges","cpu_s"), summary),
         ("comparisons.csv", ("scale","reference","instances","mean_gain_pct","wins","ties","losses"), comparisons),
-        ("paired.csv", ("instance","seed","complete","tsr","alns","initial_hash","gain_pct"), paired),
+        ("paired.csv", ("instance","seed","reference","complete","tsr","reference_makespan",
+                        "initial_hash","gain_pct"), paired),
         ("trace.csv", ("instance","method","seed","cpu_s","iteration","best_makespan"), traces),
+        ("anytime.csv", ("instance","method","seed","cpu_s","best_makespan","solver_finished"), anytime),
     ]
     for filename, columns, rows in specs:
         write_csv(out / filename, columns, rows)

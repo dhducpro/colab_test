@@ -1,8 +1,8 @@
-# Battery main comparison (TSR / Calvo-adapted / ALNS)
+# Battery main comparison (TSR / ALNS / GA; Calvo-adapted reference)
 
 [Open the main-comparison Colab notebook](https://colab.research.google.com/github/dhducpro/colab_test/blob/main/PDPCR_Battery_Main_Comparison.ipynb).
 
-Default: 30 instances, 5 seeds for TSR/ALNS and one deterministic Calvo-adapted run per instance (330 runs), 120 CPU seconds per run, Drive resume and independent route/energy/synchronization validation. Read [the protocol and adaptation notes](battery_main/README.md) before describing the baselines in a manuscript.
+Default: 30 instances, 5 seeds for TSR/ALNS/GA and one deterministic Calvo-adapted run per instance (480 runs), 120 CPU seconds per run, fresh Drive output `MyDrive/PDPCR_Battery_Main_GA_120s_v1/`, Drive resume and independent route/energy/synchronization validation. Read [the protocol and adaptation notes](battery_main/README.md) before describing the baselines in a manuscript.
 
 ---
 

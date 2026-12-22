@@ -2,14 +2,16 @@
 
 [Open the Colab notebook](https://colab.research.google.com/github/dhducpro/colab_test/blob/main/PDPCR_Battery_Main_Comparison.ipynb).
 
-The notebook defaults to **full**, 720 CPU seconds (12 minutes) per search run, five seeds,
+The notebook defaults to **full**, 120 CPU seconds (2 minutes) per search run, five seeds,
 and up to eight single-thread worker processes. Select CPU and choose **Run all**.
 It mounts the Google Drive account you select. Results are saved in
-`MyDrive/PDPCR_Battery_Main_12min_v1/`. Run one runtime per output folder.
+`MyDrive/PDPCR_Battery_Main_GA_120s_v1/`. Run one runtime per output folder.
 
-Five seeds give a CPU allowance of one hour per search method per instance.
-TSR and ALNS together allow two CPU hours per instance, plus the fast
-Calvo-adapted run. These are CPU budget ceilings, not elapsed Colab times.
+Five seeds give a CPU allowance of 10 minutes per search method per instance.
+TSR, ALNS and GA together allow 30 CPU minutes per instance, or 15 CPU hours
+for all 30 instances, plus Calvo-adapted. These are CPU budget ceilings,
+not elapsed Colab times. Three methods x five seeds x 120 seconds = 1,800
+CPU seconds per instance. The private initial population of GA is timed too.
 
 ## What is compared
 
@@ -18,12 +20,13 @@ Calvo-adapted run. These are CPU budget ceilings, not elapsed Colab times.
 | Calvo-adapted | Deterministic task-priority/coalition constructor specialized from Calvo & Capitan, Algorithms 1--2 | 1 |
 | TSR | Battery-aware reroute, reverse, redistribute, charge toggles and critical-task destroy/repair, with tabu memory and restarts | 5 |
 | ALNS | Four removal operators (random, worst, related, charging-related); greedy and regret-2 insertion; adaptive weights and simulated-annealing acceptance | 5 |
+| GA | Population search over task priorities, robot coalitions and optional recharges; independent feasible decoder | 5 |
 
-Full campaign: **30 instances x (1 + 5 + 5) = 330 runs**. Six representative
+Full campaign: **30 instances x (1 + 5 + 5 + 5) = 480 runs**. Six representative
 instances (`lc102`, `lr102`, `lrc102`, `lc1_2_1`, `lr1_2_1`, `lrc1_2_1`) run
-first with seed 0 for all methods (18 runs). Full mode then completes the
-remaining 312 runs. Pilot stops after those 18 and can resume in full mode.
-Smoke runs three separate short checks in the `smoke` subfolder.
+first with seed 0 for all methods (24 runs). Full mode then completes the
+remaining 456 runs. Pilot stops after those 24 and can resume in full mode.
+Smoke runs four separate short checks in the `smoke` subfolder.
 
 All methods solve the same model: ten identical robots; task-specific fixed
 coalition sizes of 1--5 robots; synchronized pickup and joint transportation;
@@ -41,7 +44,9 @@ generated once and are reused, not redrawn for each algorithm seed.
 ## CPU protocol and fairness
 
 - This experiment stops search by **CPU time**, with no 5,000-iteration limit.
-- Both TSR and ALNS start from exactly the same feasible Calvo-adapted schedule.
+- TSR and ALNS start from exactly the same feasible Calvo-adapted schedule.
+  GA retains the exact same schedule as its first population member; its other
+  individuals are generated privately inside its own CPU allowance.
   Common construction is performed and timed inside every run. The complete
   typed per-robot initialization is hashed and checked across methods/seeds.
 - A run reserves 10% of its CPU limit (at most 60 seconds) for a common
@@ -60,7 +65,9 @@ generated once and are reused, not redrawn for each algorithm seed.
   energy-feasibility, longest-path evaluation and joint-insertion primitives.
   They differ in search framework, destroy policies, removal scale, acceptance
   and memory. Thus this comparison is not a claim of completely independent
-  implementations of all problem-specific primitives.
+  implementations of all problem-specific primitives. GA uses an independent
+  priority/team/charge decoder, OX crossover and its own mutations; it does not
+  invoke the TSR/ALNS insertion, destroy/repair or local-search moves.
 - Report gains from **per-instance mean makespans**, then average the ratios with
   equal instance weights. Seeds are repeated algorithm runs, not independent
   benchmark instances. A lower makespan is better; positive TSR gain is better for TSR.
@@ -118,6 +125,42 @@ TSR retains the previous integrated method's neighborhoods and 300/600
 reset/restart thresholds, beta=0.3 and size-dependent tabu tenures. Changes from
 the earlier experiment are the shared Calvo initialization and CPU stopping.
 
+## GA scope and parameters
+
+This is a GA implemented for this cooperative battery model, not a reproduction
+of a named published GA and not the previous battery-free GA. A chromosome has:
+(1) a permutation of tasks, (2) a fixed-size preferred coalition of distinct robot IDs
+for each task, (3) optional full-recharge bits, and (4) a fixed/adaptive
+team-decoding bit per task.
+An independent list-scheduling decoder appends tasks in the global priority
+order. Fixed mode uses the encoded team exactly, preserving the shared initial
+schedule. Adaptive mode selects the required number of robots by earliest
+arrival plus a preference penalty of 0.25 times the task processing duration
+for robots outside the encoded team. This permits task-order changes without
+forcing the previous assignments. The decoder synchronizes each coalition at
+its latest arrival, inserts mandatory
+recharges including the final-return energy reserve, and permits gene-selected
+pre-emptive recharges. A common task order prevents precedence cycles.
+
+The population has 32 individuals, including the exact shared Calvo initial
+schedule. Three quarters of initialization attempts perturb that schedule, mixing fixed
+and adaptive decoding; one quarter samples task orders and teams with adaptive
+decoding. Generations retain two elites,
+select parents with tournament size 3, apply ordered crossover with probability
+0.9, inherit complete task coalition/charge/mode genes uniformly, and mutate with
+probability 0.4 (also mutating duplicate children). Mutations change a priority
+by swap/insertion, replace one preferred coalition member, toggle an optional recharge, or toggle
+the task's decoder mode.
+Duplicate offspring are skipped, with a finite retry cap. There is no TSR local
+search embedded in GA. The best feasible solution is retained even when the CPU
+cutoff interrupts initialization or a generation. Population creation, decoding
+and offspring evaluation all count toward the per-run limit. The same final
+fixed-route charging refinement is then applied to every method.
+
+Parameters are specified defaults, not benchmark-tuned settings. Correctness
+checks do not establish competitive performance; assess the actual campaign
+before making algorithm-superiority claims.
+
 ## Outputs and resuming
 
 | File | Contents |
@@ -126,14 +169,15 @@ the earlier experiment are the shared Calvo initialization and CPU stopping.
 | `jobs/*.json` | Validated initial/final robot routes, pickup times, trace, CPU, operators and environment |
 | `runs.csv` | Every completed individual run, including raw construction and post-refinement results |
 | `partial_instances.csv` | Rolling progress; counts explicitly show incomplete seed sets |
-| `main_table.csv` | One row per fully completed instance: all three methods and TSR gains |
+| `main_table.csv` | One row per fully completed instance: all four methods and TSR gains |
 | `instances.csv` | Per-method mean, sample SD, best, worst, waiting, recharges, energy and CPU |
 | `summary.csv` | Equal-instance summaries by scale and method |
 | `comparisons.csv` | Instance-mean TSR gains and wins/ties/losses against each baseline |
-| `paired.csv` | Matched TSR--ALNS seed pairs; constructor is not pseudoreplicated |
+| `paired.csv` | Matched TSR--ALNS and TSR--GA seed pairs; constructor is not pseudoreplicated |
 | `trace.csv` | Feasible best-so-far improvement events with actual CPU timestamps |
+| `anytime.csv` | Best feasible makespan available by 30/60/120 seconds (and larger checkpoints if the budget is increased); a completed solver retains its result |
 
-Only instances with **all planned seeds and all three methods** enter the main
+Only instances with **all planned seeds and all four methods** enter the main
 tables. The pilot's exploratory results appear in the partial table.
 Re-running the notebook with unchanged configuration/source replays and validates
 saved solutions and runs only missing jobs. Changes to code, input or budget
@@ -149,7 +193,7 @@ matplotlib only to display results. From this folder:
 ```sh
 python -B -m unittest discover -v
 python -u run.py --mode smoke --workers 2 --out ../results/battery_main
-python -u run.py --mode full --seconds 720 --seeds 5 --workers 8 --out ../results/battery_main
+python -u run.py --mode full --seconds 120 --seeds 5 --workers 8 --out ../results/battery_main
 python -u run.py --mode summary --out ../results/battery_main
 ```
 

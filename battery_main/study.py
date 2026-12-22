@@ -12,6 +12,7 @@ import numpy
 from charging import optimize
 from inputs import load
 from methods import METHODS, calvo_adapted, solve_tsr, solve_alns, Result
+from genetic import solve_ga
 from pdpcr.battery import minimum_capacity, to_vendor, verify_routes
 
 
@@ -80,13 +81,15 @@ def run_one(job, config, workers=1):
         result = solve_tsr(*args)
     elif method == "ALNS":
         result = solve_alns(*args)
+    elif method == "GA":
+        result = solve_ga(*args)
     elif method == "Calvo-adapted":
         result = Result(initial, 0, [(construction_cpu, 0, initial[1].cmax)], {})
     else:
         raise ValueError("Unknown method")
     search_cpu = process_time() - start - construction_cpu
     before_polish = result.state[1].cmax
-    # Identical bounded fixed-route charging refinement for all three methods.
+    # Identical bounded fixed-route charging refinement for every method.
     polish_start = process_time()
     guard = min(.10, seconds * .02)
     polish_deadline = min(deadline - guard, polish_start + reserve)
