@@ -25,7 +25,8 @@ from search import variant
 
 DATA=json.loads((BASE/"inputs.json").read_text())
 CASES={c["name"]:c for c in DATA["instances"]}
-ABLATION=PILOT+["lc103","lr103","lrc103","lc1_2_2","lr1_2_2","lrc1_2_2"]
+LONG_CASES=["lc103","lr103","lrc103","lc1_2_2","lr1_2_2","lrc1_2_2"]
+ABLATION=PILOT+LONG_CASES
 VARIANTS={"Joint":(True,False),"Sync":(False,True),"Proposed":(True,True)}
 BASELINES=("TSR","ALNS","GA")
 THETA=15.
@@ -85,7 +86,7 @@ def cid(case):
 def job_id(job):
     case,method,seed,seconds=job
     return f"{cid(case)}__{method}__s{seed}__{seconds:g}s"
-def plan(seconds, exact_seconds, study_seconds=300):
+def plan(seconds, exact_seconds, study_seconds=120, long_seconds=600):
     jobs={}
     def add(case, method, seed, budget, group):
         job=(tuple(case),method,seed,float(budget))
@@ -109,6 +110,11 @@ def plan(seconds, exact_seconds, study_seconds=300):
                 for level in (.2,.5,.8):
                     for meth in ("TSR","Proposed"):
                         add((name,"cooperation",level),meth,seed,study_seconds,"cooperation")
+    # Fixed non-pilot cases across size and spatial families, selected before results.
+    for name in LONG_CASES:
+        for seed in range(5):
+            for meth in (*BASELINES,"Proposed"):
+                add((name,"base",0),meth,seed,long_seconds,"long_budget")
     for name in SCALING:
         for level in (200,300):
             for seed in range(3):
@@ -347,14 +353,15 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,required=True);p.add_argument("--old",type=Path);p.add_argument("--exact-source",type=Path)
     p.add_argument("--workers",type=int,default=min(8,os.cpu_count() or 1))
-    p.add_argument("--seconds",type=float,default=600,help="Main, sequential and scaling CPU seconds")
-    p.add_argument("--study-seconds",type=float,default=300,help="Ablation and sensitivity CPU seconds")
+    p.add_argument("--seconds",type=float,default=300,help="Main, sequential and scaling CPU seconds")
+    p.add_argument("--study-seconds",type=float,default=120,help="Ablation and sensitivity CPU seconds")
+    p.add_argument("--long-seconds",type=float,default=600,help="Fixed six-instance extended-budget check")
     p.add_argument("--exact-seconds",type=float,default=3600)
     p.add_argument("--solver",choices=["gurobi","highs"],default="gurobi")
     p.add_argument("--mode",choices=["smoke","smoke-heuristic","pilot","heuristic","exact","full","summary"],default="full")
     a=p.parse_args()
-    if not 1<=a.workers<=8 or a.seconds<3 or a.study_seconds<3 or a.exact_seconds<1:p.error("Invalid budget/workers")
-    sig=study.digest([signature(),a.solver]);jobs=plan(a.seconds,a.exact_seconds,a.study_seconds)
+    if not 1<=a.workers<=8 or a.seconds<3 or a.study_seconds<3 or a.long_seconds<3 or a.exact_seconds<1:p.error("Invalid budget/workers")
+    sig=study.digest([signature(),a.solver]);jobs=plan(a.seconds,a.exact_seconds,a.study_seconds,a.long_seconds)
     out=a.out
     if a.mode in ("smoke","smoke-heuristic"):
         out=out/a.mode
@@ -399,7 +406,7 @@ def main():
         elif a.mode=="exact":pending=[j for j in pending if j[1]=="MILP"]
         else:
             # Pilot, central results, ablation, sensitivity, scale, exact.
-            rank={"main":0,"sequential":1,"ablation":2,"battery":3,"cooperation":4,"scale":5,"exact":6}
+            rank={"main":0,"sequential":1,"ablation":2,"battery":3,"cooperation":4,"scale":5,"long_budget":6,"exact":7}
             pending.sort(key=lambda j:(j not in first,min(rank.get(g,0) for g in jobs[j]),j[0][0],j[2]))
         print(f"{out} | {len(done)}/{len(jobs)} validated | {len(pending)} pending | {a.workers} workers",flush=True)
         exact_pending=[j for j in pending if j[1]=="MILP"]
