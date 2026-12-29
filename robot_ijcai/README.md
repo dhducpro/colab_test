@@ -1,0 +1,56 @@
+# IJCAI 2027 candidate campaign — cooperative pickup and delivery with batteries
+
+Open [Run_IJCAI_Robot.ipynb](https://colab.research.google.com/github/dhducpro/colab_test/blob/main/robot_ijcai/Run_IJCAI_Robot.ipynb), select **CPU**, mount the intended Drive account, and use Run all.
+The default is the full campaign, 120 CPU seconds per heuristic run, 300 wall seconds per integer-state MILP, up to eight single-thread workers. The Colab notebook defaults to HiGHS so it runs without WLS; select Gurobi if licensed. The local CLI defaults to Gurobi. No Gurobi is used by the heuristic searches.
+
+## Research questions and run plan
+
+| Study | Methods | Design |
+|---|---|---|
+| Main | TSR, ALNS, GA, Proposed | 30 original cases × 5 seeds |
+| Integrated vs sequential | Proposed, Sequential | 30 cases × 5 seeds; reuses Proposed above |
+| Ablation | TSR, Joint, Sync, Proposed | 12 cases × 3 matched seeds; reuses existing rows |
+| Battery | Sequential, Proposed | 6 cases × 3 Q/Qmin levels (1.05, 1.15, 1.6) × 3 seeds |
+| Cooperation | TSR, Proposed | 6 cases × 20%, 50%, 80% cooperative tasks × 3 seeds |
+| Scale | TSR, Proposed | 3 families × 200 or 300 tasks × 3 seeds |
+| Exact | Gurobi, TSR, Proposed | 12 integer aisle cases (6, 8, 10 tasks); heuristic 3 seeds × 30 CPU seconds; MILP 300 wall seconds, one thread |
+
+After deduplication there are **1110 heuristic runs + 12 MILP runs = 1122**. Maximum heuristic budget 35.2 CPU-hours + 1 hour MILP solver wall-time (plus setup/validation). On a truly available 8-core runtime, ideal lower bound about 5.4 hours including sequential MILP solves, not a runtime prediction. Existing baseline jobs can save up to 15 CPU-hours only if the original manifest, checksums, replay, source data, CPU model, Python and NumPy all match. If not, rerun; never silently combine incomparable experiments. Pilot mode runs seed 0 on six original cases (42 jobs, shared with full); smoke is separate.
+
+## Algorithm
+
+Proposed = original TSR + Joint + Sync. Joint enumerates locally feasible pre/post recharge choices per crossing unit at each DAG cut and uses an exact threshold sweep to minimize the **surrogate** maximum arrival plus maximum continuation, selecting distinct units. Retain previously present recharge on at least one split leg; evaluate up to three distinct cuts after common repair. This is not an exact solver for global makespan. Sync uses coalition waiting, recharge detour and downstream critical slack for task selection, alternating with critical selection. Both ablations preserve the original search loop and time limits. No claim of superiority or literature novelty is made before results and review.
+
+Sequential strips charges from the common Calvo-adapted feasible start, optimizes the route graph without battery information or charge toggles, and then fixes the resulting per-robot sequences while optimizing feasible recharge placement. Both it and integrated search count construction and final charging refinement within their budget. It preserves the common feasible initial schedule as a fallback if the sequential candidate is worse; the raw repaired score and fallback flag are saved. Sequential intermediate uncharged scores are NOT included in feasible anytime curves.
+
+All original cases, fixed teams and baseline algorithms come from battery_main (unchanged). Main GA and ALNS are adapted implementations, not claims of external author reproduction. Synthetic cooperation subsets are nested across levels with fixed random per-task demand, changing only requirements; battery levels use the original tasks unchanged. Large stress cases concatenate task lists from same-family Li–Lim adaptations with depot alignment; report them as synthetic, not original benchmark instances. Small integer aisle cases match the prior small-MIP generator.
+
+Exact: the existing state-indexed integer-energy MILP, with a common Calvo-adapted feasible makespan cutoff and Gurobi warm start. HiGHS uses the same cutoff without a warm start. MILP runs are serial to avoid concurrent WLS sessions. Gurobi may require a full-size license; set the environment or a license file in the notebook, never embed credentials. Explicitly choose a separate output directory if changing solver; no automatic fallback or mixed-solver comparisons. Bound gaps are labelled lower-bound gaps unless optimality is proved. MIP times are solver wall, not comparable CPU limits. Construction/verification time outside MILP solver limit is recorded. Local tests used HiGHS because no Gurobi package/license was available; Gurobi path reuses the existing tested API and must be verified in Colab.
+
+## Output and scientific reporting
+
+- manifest.json: hashes and complete immutable run plan, exact solver; all completed job JSONs have checksums and route replay.
+- runs.csv: raw per-seed outcomes, common initial hash, CPU, hardware, fallback flag.
+- trace.csv / anytime.csv: valid feasible incumbent history of integrated methods.
+- instance_summary.csv / comparisons.csv: complete matched seeds, per-instance makespan means and improvements, waiting, energy, recharges.
+- paired_tests.csv: paired instance-level Wilcoxon on gains, Holm adjustment within group, bootstrap descriptive CIs; non-pilot main subset separated. No inferential p-values on correlated sensitivity/scale settings. Partial campaigns must not be described as complete.
+- milp.csv / exact_gaps.csv: solver status, bounds, verified makespan, gaps and reference type.
+- pilot_results.csv: exploratory results, not a substitute for full evaluation.
+- figures/: PNG and PDF of descriptive results from complete matched groups.
+
+Run one runtime per output folder. An interrupted writer lease expires after five minutes. Re-running full with the same code/config resumes checked jobs. Use a new folder if the configuration or code changed. No data is written back to source folders. The notebook prints progress and persists the console log. The goal is stronger evidence for submission, not a guarantee of acceptance.
+
+## Use your local Gurobi license instead of Colab WLS
+In Colab select EXACT_SOLVER = "gurobi", MODE = "heuristic". This performs all 1110 heuristic jobs without importing Gurobi. On your licensed computer clone the same revision and run:
+```sh
+python -B robot_ijcai/experiment.py --mode exact --solver gurobi --out ./robot_exact --workers 1
+```
+Use identical seconds/solver settings as the Colab run. Upload the entire robot_exact folder to Drive, set EXACT_SOURCE to that folder in the Colab notebook, and set MODE to "summary". Manifest, source code hash, checksums and routes are validated before copying exact jobs; heuristic results remain unchanged. For the no-license simplest workflow leave HiGHS and full mode as defaults. Do not copy license credentials to GitHub.
+
+## Local checks
+```sh
+python -B robot_ijcai/test_search.py
+python -B robot_ijcai/experiment.py --mode smoke --solver highs --out /tmp/robot_ijcai --workers 4
+python -B robot_ijcai/experiment.py --mode full --solver gurobi --out ./new_results --workers 8
+python -B robot_ijcai/figures.py --out ./new_results
+```
