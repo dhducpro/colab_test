@@ -20,7 +20,7 @@ from pdpcr.core import Instance
 from pdpcr.battery import to_vendor,minimum_capacity,verify_routes
 from vendor.battery_warehouse import ts_battery as ts
 from charging import optimize
-from run import atomic,Lease,manifest as baseline_manifest,restore as baseline_restore
+from run import atomic,Lease,manifest as baseline_manifest,key as baseline_key
 from search import variant
 
 DATA=json.loads((BASE/"inputs.json").read_text())
@@ -86,7 +86,7 @@ def cid(case):
 def job_id(job):
     case,method,seed,seconds=job
     return f"{cid(case)}__{method}__s{seed}__{seconds:g}s"
-def plan(seconds, exact_seconds, study_seconds=120, long_seconds=600):
+def plan(seconds, exact_seconds, study_seconds=120, long_seconds=300, scale_seconds=300):
     jobs={}
     def add(case, method, seed, budget, group):
         job=(tuple(case),method,seed,float(budget))
@@ -119,7 +119,7 @@ def plan(seconds, exact_seconds, study_seconds=120, long_seconds=600):
         for level in (200,300):
             for seed in range(3):
                 for meth in ("TSR","Proposed"):
-                    add((name,"scale",level),meth,seed,seconds,"scale")
+                    add((name,"scale",level),meth,seed,scale_seconds,"scale")
     for n,first in ((6,101),(8,105),(10,109)):
         for seed in range(first,first+4):
             case=(f"{n}_{seed}","small",0)
@@ -231,24 +231,56 @@ def validate(row,job,sig):
     return row
 
 def import_old(source,seconds,sig,requested):
-    """Reuse only current-code manifests, identical benchmark and CPU model.
-    Strict checksum, original independent replay, provenance retained.
-    """
-    if source is None or not (source/"manifest.json").exists(): return {}
-    marker=json.loads((source/"manifest.json").read_text())
-    expected=baseline_manifest(list(NAMES),list(range(5)),seconds,1.15,THETA,0)
-    if study.digest(marker)!=study.digest(expected):
-        print("Old manifest differs; rerunning baselines.",flush=True);return {}
-    prior=baseline_restore(source/"jobs",marker)
-    rows={}
-    for (name,seed,method),r in prior.items():
+    """Import only individually verified baseline jobs under the same protocol."""
+    from collections import Counter
+    if source is None: return {}
+    if not (source/"manifest.json").is_file():
+        print(f"Old result manifest not found: {source}; missing jobs will be computed.",flush=True)
+        return {}
+    try:
+        marker=json.loads((source/"manifest.json").read_text(encoding="utf-8"))
+        expected=baseline_manifest(list(NAMES),list(range(5)),float(seconds),1.15,THETA,0)
+        if study.digest(marker)!=study.digest(expected):
+            different=[k for k in set(marker)|set(expected) if study.digest(marker.get(k))!=study.digest(expected.get(k))]
+            print(f"Old manifest differs ({', '.join(sorted(different))}); rerunning incompatible baselines.",flush=True)
+            return {}
+    except Exception as exc:
+        print(f"Cannot verify old manifest: {exc}; rerunning baselines.",flush=True)
+        return {}
+    current=dict(cpu=study.cpu_model(),python=study.platform.python_version(),
+                 numpy=study.numpy.__version__,platform=sys.platform)
+    rows={}; skipped=Counter(); initial={}
+    for raw_job in marker["jobs"]:
+        old_job=tuple(raw_job)
+        name,seed,method=old_job
         j=((name,"base",0),method,seed,float(seconds))
         if j not in requested or method not in BASELINES: continue
-        if r["environment"]["cpu"]!=study.cpu_model(): continue
-        # Also require Python and NumPy versions to avoid silent runtime changes.
-        if r["environment"]["python"]!=study.platform.python_version() or r["environment"]["numpy"]!=study.numpy.__version__: continue
-        rows[j]=dict(r,job=j,signature=sig,reused=True,original_signature=marker["signature"])
-    print(f"Compatible prior baseline rows: {len(rows)} (strict matched hardware/software).",flush=True)
+        path=source/"jobs"/(baseline_key(old_job)+".json")
+        if not path.is_file():
+            skipped["missing"]+=1;continue
+        try:
+            r=json.loads(path.read_text(encoding="utf-8"))
+            checksum=r.pop("checksum")
+            if checksum!=study.digest(r):raise ValueError("checksum mismatch")
+            env=r["environment"]
+            if any(env.get(k)!=v for k,v in current.items()):
+                skipped["environment mismatch"]+=1
+                if skipped["environment mismatch"]==1:
+                    print(f"Old environment: {env}; current: {current}",flush=True)
+                continue
+            study.validate(r,old_job,marker)
+            if name not in initial:
+                ins,q,theta=make_case(j[0])
+                v=to_vendor(ins,q,theta);v.integrated=True
+                initial[name]=study.digest(methods.calvo_adapted(v)[2])
+            if r["initial_hash"]!=initial[name]:raise ValueError("common initial solution differs")
+            row=dict(r,job=j,signature=sig,reused=True,original_signature=marker["signature"],
+                     original_checksum=checksum,original_source=str(source))
+            rows[j]=validate(row,j,sig)
+        except Exception as exc:
+            skipped["invalid result"]+=1
+            print(f"Skipping incompatible {path.name}: {exc}",flush=True)
+    print(f"Compatible prior baseline rows: {len(rows)} / {len(rows)+sum(skipped.values())}; skipped: {dict(skipped)}.",flush=True)
     return rows
 
 def csv_write(path,rows):
@@ -347,21 +379,22 @@ def report(out,done,jobs):
     for fn,data in [("instance_summary.csv",stats),("comparisons.csv",compare),("paired_tests.csv",tests),("exact_gaps.csv",gaps)]:
         csv_write(out/fn,data)
     atomic(out/"progress.json",dict(done=len(done),planned=len(jobs),
-                                   remaining=len(jobs)-len(done)))
+                                   remaining=len(jobs)-len(done),reused=sum(bool(r.get("reused")) for r in done.values())))
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,required=True);p.add_argument("--old",type=Path);p.add_argument("--exact-source",type=Path)
     p.add_argument("--workers",type=int,default=min(8,os.cpu_count() or 1))
-    p.add_argument("--seconds",type=float,default=300,help="Main, sequential and scaling CPU seconds")
+    p.add_argument("--seconds",type=float,default=120,help="Main and sequential CPU seconds")
     p.add_argument("--study-seconds",type=float,default=120,help="Ablation and sensitivity CPU seconds")
-    p.add_argument("--long-seconds",type=float,default=600,help="Fixed six-instance extended-budget check")
+    p.add_argument("--long-seconds",type=float,default=300,help="Fixed six-instance extended-budget check")
+    p.add_argument("--scale-seconds",type=float,default=300,help="Synthetic scalability CPU seconds")
     p.add_argument("--exact-seconds",type=float,default=3600)
     p.add_argument("--solver",choices=["gurobi","highs"],default="gurobi")
     p.add_argument("--mode",choices=["smoke","smoke-heuristic","pilot","heuristic","exact","full","summary"],default="full")
     a=p.parse_args()
-    if not 1<=a.workers<=8 or a.seconds<3 or a.study_seconds<3 or a.long_seconds<3 or a.exact_seconds<1:p.error("Invalid budget/workers")
-    sig=study.digest([signature(),a.solver]);jobs=plan(a.seconds,a.exact_seconds,a.study_seconds,a.long_seconds)
+    if not 1<=a.workers<=8 or a.seconds<3 or a.study_seconds<3 or a.long_seconds<3 or a.scale_seconds<3 or a.exact_seconds<1:p.error("Invalid budget/workers")
+    sig=study.digest([signature(),a.solver]);jobs=plan(a.seconds,a.exact_seconds,a.study_seconds,a.long_seconds,a.scale_seconds)
     out=a.out
     if a.mode in ("smoke","smoke-heuristic"):
         out=out/a.mode
@@ -394,7 +427,7 @@ def main():
                     done[j]=validate(row,j,sig)
                     atomic(out/"jobs"/(job_id(j)+".json"),dict(row,checksum=check))
         if a.mode not in ("smoke","smoke-heuristic","summary","exact"):
-            for j,r in import_old(a.old,a.seconds,sig,jobs).items():
+            for j,r in import_old(a.old,a.seconds,sig,{j:g for j,g in jobs.items() if j not in done}).items():
                 if j not in done:
                     validate(r,j,sig);atomic(out/"jobs"/(job_id(j)+".json"),dict(r,checksum=study.digest(r)));done[j]=r
         report(out,done,jobs)
