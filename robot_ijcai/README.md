@@ -1,7 +1,7 @@
 # IJCAI 2027 candidate campaign — cooperative pickup and delivery with batteries
 
 Open [Run_IJCAI_Robot.ipynb](https://colab.research.google.com/github/dhducpro/colab_test/blob/main/robot_ijcai/Run_IJCAI_Robot.ipynb), select **CPU**, mount the intended Drive account, and use Run all.
-The default is the full campaign, 120 CPU seconds for main, sequential, ablation and sensitivity runs; 300 CPU seconds for scalability and the fixed non-pilot long-budget check; 30 CPU seconds for small exact-benchmark heuristic runs; 3600 wall seconds per integer-state MILP, up to eight single-thread workers. The Colab notebook defaults to Gurobi using the size-limited license bundled with gurobipy; no WLS or separate license file is required for the planned small MILPs. HiGHS remains an explicit alternative. The local CLI defaults to Gurobi. No Gurobi is used by the heuristic searches.
+The default is the full campaign, 300 CPU seconds for main, sequential and scalability runs; 120 CPU seconds for ablations and sensitivity runs; 600 CPU seconds for the fixed non-pilot long-budget check; 30 CPU seconds for small exact-benchmark heuristic runs; 3600 wall seconds per integer-state MILP, up to eight single-thread workers. The Colab notebook defaults to Gurobi using the size-limited license bundled with gurobipy; no WLS or separate license file is required for the planned small MILPs. HiGHS remains an explicit alternative. The local CLI defaults to Gurobi. No Gurobi is used by the heuristic searches.
 
 ## Research questions and run plan
 
@@ -9,14 +9,14 @@ The default is the full campaign, 120 CPU seconds for main, sequential, ablation
 |---|---|---|
 | Main | TSR, ALNS, GA, Proposed | 30 original cases × 5 seeds |
 | Integrated vs sequential | Proposed, Sequential | 30 cases × 5 seeds; reuses Proposed above |
-| Ablation | TSR, Joint, Sync, Proposed | 12 cases × 3 matched seeds; 120-second jobs; reuse matched TSR and Proposed rows from main |
+| Ablation | TSR, Joint, Sync, Proposed | 12 cases × 3 matched seeds; independent 120-second runs for all four methods |
 | Battery | Sequential, Proposed | 6 cases × 3 Q/Qmin levels (1.05, 1.15, 1.6) × 3 seeds |
 | Cooperation | TSR, Proposed | 6 cases × 20%, 50%, 80% cooperative tasks × 3 seeds |
 | Scale | TSR, Proposed | 3 families × 200 or 300 tasks × 3 seeds |
-| Long-budget check | TSR, ALNS, GA, Proposed | 6 fixed non-pilot cases (lc103, lr103, lrc103, lc1_2_2, lr1_2_2, lrc1_2_2) × 5 matched seeds; 300 CPU seconds, descriptive only |
+| Long-budget check | TSR, ALNS, GA, Proposed | 6 fixed non-pilot cases (lc103, lr103, lrc103, lc1_2_2, lr1_2_2, lrc1_2_2) × 5 matched seeds; 600 CPU seconds, descriptive only |
 | Exact | Gurobi, TSR, Proposed | 12 integer aisle cases (6, 8, 10 tasks); heuristic 3 seeds × 30 CPU seconds; MILP 3600 wall seconds, one thread |
 
-After deduplication there are **1230 heuristic runs + 12 MILP runs = 1242**. Budget: 1002 × 120 s + 156 × 300 s + 72 × 30 s = 47 CPU-hours; 12 MILPs × 3600 s = up to 12 serial solver hours. With eight genuinely available workers, ideal allocated time is 17.875 hours if all budgets are used and nothing can be reused. The notebook automatically checks the existing `PDPCR_Battery_Main_GA_120s_v1` folder on Drive; up to 450 verified baseline runs (15 CPU-hours) can be imported, reducing ideal allocated time to 16 hours including serial MILP. Manifest and code/data hashes must match exactly; each saved job must pass checksum, route/trace validation, deterministic common initialization, and CPU model/Python/NumPy/platform checks. Incompatible, missing or corrupted jobs are rerun individually; originals are never modified. Imported rows retain provenance and progress.json reports reused count. Pilot mode runs a subset of the full plan; smoke is separate.
+After deduplication there are **1320 heuristic runs + 12 MILP runs = 1332**. Budget: 786 × 300 s + 342 × 120 s + 120 × 600 s + 72 × 30 s = 97.5 CPU-hours; 12 MILPs × 3600 s = up to 12 serial solver hours. With eight genuinely available workers, ideal allocated time is 24.2 hours if all budgets are used, excluding setup, batch tails, validation and I/O. The notebook defaults to a fresh V5 campaign without reusing old 120-second rows, because main budgets changed and the earlier baseline CPU differs. The optional strict import mechanism remains available for matching protocols and environments. Original results are untouched. Pilot mode runs a subset of the full plan; smoke is separate.
 
 ## Algorithm
 
@@ -42,7 +42,7 @@ Exact: the existing state-indexed integer-energy MILP, with a common Calvo-adapt
 Run one runtime per output folder. An interrupted writer lease expires after five minutes. Re-running full with the same code/config resumes checked jobs. Use a new folder if the configuration or code changed. No data is written back to source folders. The notebook prints progress and persists the console log. The goal is stronger evidence for submission, not a guarantee of acceptance.
 
 ## Use your local Gurobi license instead of Colab WLS
-In Colab select EXACT_SOLVER = "gurobi", MODE = "heuristic". This performs all 1230 heuristic jobs without importing Gurobi. On your licensed computer clone the same revision and run:
+In Colab select EXACT_SOLVER = "gurobi", MODE = "heuristic". This performs all 1320 heuristic jobs without importing Gurobi. On your licensed computer clone the same revision and run:
 ```sh
 python -B robot_ijcai/experiment.py --mode exact --solver gurobi --out ./robot_exact --workers 1
 ```
