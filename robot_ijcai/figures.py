@@ -51,7 +51,7 @@ def main(out):
             save(fig,group)
     anyt=read("anytime.csv")
     if not anyt.empty:
-        sub=anyt[anyt.case.str.contains("__base__") & anyt.method.isin(["TSR","ALNS","GA","Proposed"])]
+        sub=anyt[anyt.groups.str.split(";").apply(lambda g: "main" in g) & anyt.method.isin(["TSR","ALNS","GA","Proposed"])]
         if not sub.empty:
             pivot=sub.pivot_table(index=["case","seed","checkpoint"],columns="method",values="ratio").dropna()
             if not pivot.empty:
