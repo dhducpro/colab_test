@@ -1,7 +1,7 @@
 # IJCAI 2027 candidate campaign — cooperative pickup and delivery with batteries
 
 Open [Run_IJCAI_Robot.ipynb](https://colab.research.google.com/github/dhducpro/colab_test/blob/main/robot_ijcai/Run_IJCAI_Robot.ipynb), select **CPU**, mount the intended Drive account, and use Run all.
-The default is the full campaign, 120 CPU seconds per heuristic run, 300 wall seconds per integer-state MILP, up to eight single-thread workers. The Colab notebook defaults to HiGHS so it runs without WLS; select Gurobi if licensed. The local CLI defaults to Gurobi. No Gurobi is used by the heuristic searches.
+The default is the full campaign, 120 CPU seconds per heuristic run, 300 wall seconds per integer-state MILP, up to eight single-thread workers. The Colab notebook defaults to Gurobi using the size-limited license bundled with gurobipy; no WLS or separate license file is required for the planned small MILPs. HiGHS remains an explicit alternative. The local CLI defaults to Gurobi. No Gurobi is used by the heuristic searches.
 
 ## Research questions and run plan
 
@@ -25,7 +25,7 @@ Sequential strips charges from the common Calvo-adapted feasible start, optimize
 
 All original cases, fixed teams and baseline algorithms come from battery_main (unchanged). Main GA and ALNS are adapted implementations, not claims of external author reproduction. Synthetic cooperation subsets are nested across levels with fixed random per-task demand, changing only requirements; battery levels use the original tasks unchanged. Large stress cases concatenate task lists from same-family Li–Lim adaptations with depot alignment; report them as synthetic, not original benchmark instances. Small integer aisle cases match the prior small-MIP generator.
 
-Exact: the existing state-indexed integer-energy MILP, with a common Calvo-adapted feasible makespan cutoff and Gurobi warm start. HiGHS uses the same cutoff without a warm start. MILP runs are serial to avoid concurrent WLS sessions. Gurobi may require a full-size license; set the environment or a license file in the notebook, never embed credentials. Explicitly choose a separate output directory if changing solver; no automatic fallback or mixed-solver comparisons. Bound gaps are labelled lower-bound gaps unless optimality is proved. MIP times are solver wall, not comparable CPU limits. Construction/verification time outside MILP solver limit is recorded. Local tests used HiGHS because no Gurobi package/license was available; Gurobi path reuses the existing tested API and must be verified in Colab.
+Exact: the existing state-indexed integer-energy MILP, with a common Calvo-adapted feasible makespan cutoff and Gurobi warm start. HiGHS uses the same cutoff without a warm start. MILP runs are serial to avoid concurrent WLS sessions. The 12 configured small MILPs have been checked against the bundled license limits: 404–1557 variables and 176–518 linear constraints, below the 2000-variable / 2000-linear-constraint limits. The actual Gurobi smoke test runs before the full campaign. For larger models a full-size license may be required; set the environment or a license file in the notebook, never embed credentials. Explicitly choose a separate output directory if changing solver; no automatic fallback or mixed-solver comparisons. Bound gaps are labelled lower-bound gaps unless optimality is proved. MIP times are solver wall, not comparable CPU limits. Construction/verification time outside MILP solver limit is recorded. Local tests used HiGHS because no Gurobi package/license was available; Gurobi path reuses the existing tested API and must be verified in Colab.
 
 ## Output and scientific reporting
 
@@ -45,7 +45,7 @@ In Colab select EXACT_SOLVER = "gurobi", MODE = "heuristic". This performs all 1
 ```sh
 python -B robot_ijcai/experiment.py --mode exact --solver gurobi --out ./robot_exact --workers 1
 ```
-Use identical seconds/solver settings as the Colab run. Upload the entire robot_exact folder to Drive, set EXACT_SOURCE to that folder in the Colab notebook, and set MODE to "summary". Manifest, source code hash, checksums and routes are validated before copying exact jobs; heuristic results remain unchanged. For the no-license simplest workflow leave HiGHS and full mode as defaults. Do not copy license credentials to GitHub.
+Use identical seconds/solver settings as the Colab run. Upload the entire robot_exact folder to Drive, set EXACT_SOURCE to that folder in the Colab notebook, and set MODE to "summary". Manifest, source code hash, checksums and routes are validated before copying exact jobs; heuristic results remain unchanged. For the simplest Colab workflow without a separate license, leave Gurobi and full mode as defaults; choose HiGHS explicitly if the bundled Gurobi license fails in your runtime. Do not copy license credentials to GitHub.
 
 ## Local checks
 ```sh
