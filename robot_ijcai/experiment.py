@@ -86,7 +86,7 @@ def cid(case):
 def job_id(job):
     case,method,seed,seconds=job
     return f"{cid(case)}__{method}__s{seed}__{seconds:g}s"
-def plan(seconds, exact_seconds, study_seconds=120, long_seconds=300, scale_seconds=300):
+def plan(seconds, exact_seconds, study_seconds=120, long_seconds=600, scale_seconds=300):
     jobs={}
     def add(case, method, seed, budget, group):
         job=(tuple(case),method,seed,float(budget))
@@ -175,6 +175,7 @@ def sequential(ins,q,theta,seed,seconds):
 
 def one(job,sig,solver="gurobi"):
     case,method,seed,seconds=job
+    print(f"START {job_id(job)}",flush=True)
     ins,q,theta=make_case(case)
     if method=="MILP":
         v=to_vendor(ins,q,theta);v.integrated=True
@@ -196,6 +197,14 @@ def one(job,sig,solver="gurobi"):
         # override is per spawned process and restored in finally.
         old_load=study.load
         study.load=lambda _:ins
+        # Preserve baseline code and identify the actual variant in progress logs.
+        had_print="print" in vars(study)
+        old_print=getattr(study,"print",print)
+        def labelled_print(*args,**kwargs):
+            if method in VARIANTS and args and isinstance(args[0],str):
+                args=(args[0].replace(" / TSR / seed ",f" / {method} / seed ",1),*args[1:])
+            old_print(*args,**kwargs)
+        study.print=labelled_print
         conf=config_for(ins,q,theta,seconds,sig)
         try:
             joint,sync=VARIANTS.get(method,(False,False))
@@ -203,7 +212,10 @@ def one(job,sig,solver="gurobi"):
                 row=study.run_one((ins.name,seed,"TSR" if method in VARIANTS else method),conf,1)
             row["method"]=method
             study.validate(row,(ins.name,seed,method),conf)
-        finally: study.load=old_load
+        finally:
+            study.load=old_load
+            if had_print: study.print=old_print
+            else: del study.print
     return dict(row,job=job,signature=sig,n=ins.n,robots=ins.robots,q=q,theta=theta,
                 input_hash=study.digest(vars(ins)),instance=ins.name,method=method,seed=seed,
                 budget_s=seconds)
@@ -385,9 +397,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,required=True);p.add_argument("--old",type=Path);p.add_argument("--exact-source",type=Path)
     p.add_argument("--workers",type=int,default=min(8,os.cpu_count() or 1))
-    p.add_argument("--seconds",type=float,default=120,help="Main and sequential CPU seconds")
+    p.add_argument("--seconds",type=float,default=300,help="Main and sequential CPU seconds")
     p.add_argument("--study-seconds",type=float,default=120,help="Ablation and sensitivity CPU seconds")
-    p.add_argument("--long-seconds",type=float,default=300,help="Fixed six-instance extended-budget check")
+    p.add_argument("--long-seconds",type=float,default=600,help="Fixed six-instance extended-budget check")
     p.add_argument("--scale-seconds",type=float,default=300,help="Synthetic scalability CPU seconds")
     p.add_argument("--exact-seconds",type=float,default=3600)
     p.add_argument("--solver",choices=["gurobi","highs"],default="gurobi")
