@@ -1,0 +1,18 @@
+# IJCAI 2027 final robot benchmark
+Open [Run_Final_IJCAI.ipynb](https://colab.research.google.com/github/dhducpro/colab_test/blob/main/robot_ijcai_final/Run_Final_IJCAI.ipynb) and use Run all on CPU. Default Gurobi (bundled size-limited license), up to 8 independent single-thread workers. No license file required for planned small MILPs. The V5 runner is unchanged and resumes validated jobs in PDPCR_IJCAI2027_v5_gurobi; supplementary jobs and final figures are stored in PDPCR_IJCAI2027_final_gurobi. For a new runtime use the same solver and output path. Do not launch two writers at once.
+
+## Experimental protocol
+- V5: 30 Li–Lim adaptations, five matched seeds, TSR/ALNS/GA/Proposed 300 CPU seconds; Sequential comparison at same budget; 12 cases, 3 seeds, 120 s ablation; battery and cooperation sensitivity at 120 s; 200/300-task scale at 300 s; six non-pilot cases × five seeds × four methods at 600 s; 12 small MILPs (3600 wall seconds, serial, one thread) with matched small heuristics at 30 s.
+- Fleet scalability: six fixed non-pilot cases (lc103/lr103/lrc103/lc1_2_2/lr1_2_2/lrc1_2_2), 5/10/15/20 robots, identical tasks, task requirements, capacity and charging duration; 3 matched seeds, four methods, 300 CPU seconds. Reuse existing 10-robot V5 main rows; 216 extra jobs.
+- Task scalability: 200/300-task synthetic cases from three families, four methods at 300 s × 3 seeds. TSR/Proposed already in V5; 36 extra ALNS/GA jobs.
+- Full campaign: 1332 V5 jobs + 252 supplement = 1584 jobs. 118.5 CPU-hours (heuristics) / 8 = 14.8125 hours, plus up to 12 serial MILP hours; 26.8125 nominal hours at full budgets, excluding overhead. Smoke jobs are separate.
+- Any-time evaluation: event-based normalized AUC, lower is better, from the latest initial-solution timestamp among matched methods until 30, 60, 120, 300 or 600 seconds when available. Normalize by common initial makespan. Report checkpoint normalized makespan and target attainment (5%,10%,20% improvement from initial). Sequential has no full feasible trace, so no fabricated AUC for it.
+- Lower bound: max(total required processing robot-time / fleet size, maximum task processing time), valid even without travel/charging. Report as a potentially loose lower bound, not exact optimal gap. Small MIP exact or solver-bound gaps remain in V5 exact_gaps.csv.
+- Hardware audit: comparisons in final matched tables require identical common initial, equal budgets, full method coverage per seed and matching known CPU/Python/NumPy/platform. V5 Sequential has only CPU model in environment metadata; audit flags this limitation. Results from resumed runtime with differing hardware must be checked; exclude unmatched comparisons, do not present mixed hardware as a uniform runtime. Matched quality tables retain case and seed. Aggregate seed averages per instance first.
+- Original baseline algorithms are PDP-CR battery adaptations; do not label generic MAPF solvers as directly applicable. Synthetic task and fleet variation is not an original Li–Lim benchmark. No collision-free path planning claims because travel is abstracted into a distance matrix.
+
+## Output
+V5 folder: per-job verified JSON/checksum, main, paired tests, ablation, battery/cooperation, exact MILP, traces and figures.
+Final folder: supplementary per-job JSON, quality_runs.csv, matched_quality.csv, hardware_audit.csv, auc_runs/summary.csv, checkpoint_runs/summary.csv, target_runs/coverage.csv, fleet_normalized.csv, scale_normalized.csv, PDF/PNG figures, completion.json.
+Check complete=true, audit coverage and instance counts before reporting. Main paper should emphasize matched comparisons and lower-bound qualification; acceptance is not guaranteed.
+
