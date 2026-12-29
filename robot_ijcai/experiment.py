@@ -85,7 +85,7 @@ def cid(case):
 def job_id(job):
     case,method,seed,seconds=job
     return f"{cid(case)}__{method}__s{seed}__{seconds:g}s"
-def plan(seconds, exact_seconds):
+def plan(seconds, exact_seconds, study_seconds=300):
     jobs={}
     def add(case, method, seed, budget, group):
         job=(tuple(case),method,seed,float(budget))
@@ -97,18 +97,18 @@ def plan(seconds, exact_seconds):
                 add(case,meth,seed,seconds,"main" if meth!="Sequential" else "sequential")
                 if meth=="Proposed": add(case,meth,seed,seconds,"sequential")
                 if name in ABLATION and seed<3 and meth in ("TSR","Proposed"):
-                    add(case,meth,seed,seconds,"ablation")
+                    add(case,meth,seed,study_seconds,"ablation")
             if name in ABLATION and seed<3:
-                for meth in ("Joint","Sync"): add(case,meth,seed,seconds,"ablation")
+                for meth in ("Joint","Sync"): add(case,meth,seed,study_seconds,"ablation")
         for seed in range(3):
             if name in PILOT:
                 for level in (1.05,1.15,1.6):
                     case=(name,"base",0) if level==1.15 else (name,"battery",level)
                     for meth in ("Proposed","Sequential"):
-                        add(case,meth,seed,seconds,"battery")
+                        add(case,meth,seed,study_seconds,"battery")
                 for level in (.2,.5,.8):
                     for meth in ("TSR","Proposed"):
-                        add((name,"cooperation",level),meth,seed,seconds,"cooperation")
+                        add((name,"cooperation",level),meth,seed,study_seconds,"cooperation")
     for name in SCALING:
         for level in (200,300):
             for seed in range(3):
@@ -267,16 +267,16 @@ def report(out,done,jobs):
                  makespan=a["makespan"],waiting=a["wait"],recharges=a["recharges"],energy=a["total_energy"],
                  initial=r["initial"]["makespan"],cpu_s=r["solver_cpu_s"],budget_s=seconds,
                  iterations=r["iterations"],cpu_model=r["environment"]["cpu"],reused=r.get("reused",False),
-                 fallback=r.get("stats",{}).get("fallback"),initial_hash=r["initial_hash"])
+                 fallback=r.get("stats",{}).get("fallback"),initial_hash=r["initial_hash"],groups=";".join(jobs[j]))
         rows.append(base)
         for group in jobs[j]:
             grouped[group,case,method].append(base)
         for event in r.get("trace") or []:
-            trace.append(dict(case=cid(case),method=method,seed=seed,cpu_s=event[0],iteration=event[1],makespan=event[2]))
-        for t in sorted(set([x for x in (30.,60.,120.) if x<=seconds]+[seconds])):
+            trace.append(dict(case=cid(case),method=method,seed=seed,budget_s=seconds,groups=base["groups"],cpu_s=event[0],iteration=event[1],makespan=event[2]))
+        for t in sorted(set([x for x in (10.,30.,60.,120.,300.,600.) if x<=seconds]+[seconds])):
             available=[e[2] for e in r.get("trace") or [] if e[0]<=t]
             if available:
-                anytime.append(dict(case=cid(case),method=method,seed=seed,checkpoint=t,
+                anytime.append(dict(case=cid(case),method=method,seed=seed,budget_s=seconds,groups=base["groups"],checkpoint=t,
                                     makespan=min(available),ratio=min(available)/base["initial"]))
     csv_write(out/"runs.csv",rows);csv_write(out/"trace.csv",trace);csv_write(out/"milp.csv",exact)
     csv_write(out/"anytime.csv",anytime)
@@ -292,7 +292,7 @@ def report(out,done,jobs):
         if ss!=expected[g,c,m]:continue
         v=[r["makespan"] for r in rr];means[g,c,m]=(mean(v),rr)
         stats.append(dict(group=g,case=cid(c),base=c[0],kind=c[1],level=c[2],method=m,n=rr[0]["n"],
-                          seeds=len(v),mean=mean(v),best=min(v),std=stdev(v) if len(v)>1 else 0,
+                          seeds=len(v),budget_s=rr[0]["budget_s"],mean=mean(v),best=min(v),std=stdev(v) if len(v)>1 else 0,
                           wait=mean(r["waiting"] for r in rr),energy=mean(r["energy"] for r in rr),
                           recharges=mean(r["recharges"] for r in rr),cpu=mean(r["cpu_s"] for r in rr)))
     for (g,c,m),(val,rr) in means.items():
@@ -347,12 +347,14 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--out",type=Path,required=True);p.add_argument("--old",type=Path);p.add_argument("--exact-source",type=Path)
     p.add_argument("--workers",type=int,default=min(8,os.cpu_count() or 1))
-    p.add_argument("--seconds",type=float,default=120);p.add_argument("--exact-seconds",type=float,default=300)
+    p.add_argument("--seconds",type=float,default=600,help="Main, sequential and scaling CPU seconds")
+    p.add_argument("--study-seconds",type=float,default=300,help="Ablation and sensitivity CPU seconds")
+    p.add_argument("--exact-seconds",type=float,default=3600)
     p.add_argument("--solver",choices=["gurobi","highs"],default="gurobi")
     p.add_argument("--mode",choices=["smoke","smoke-heuristic","pilot","heuristic","exact","full","summary"],default="full")
     a=p.parse_args()
-    if not 1<=a.workers<=8 or a.seconds<3 or a.exact_seconds<1:p.error("Invalid budget/workers")
-    sig=study.digest([signature(),a.solver]);jobs=plan(a.seconds,a.exact_seconds)
+    if not 1<=a.workers<=8 or a.seconds<3 or a.study_seconds<3 or a.exact_seconds<1:p.error("Invalid budget/workers")
+    sig=study.digest([signature(),a.solver]);jobs=plan(a.seconds,a.exact_seconds,a.study_seconds)
     out=a.out
     if a.mode in ("smoke","smoke-heuristic"):
         out=out/a.mode
@@ -401,6 +403,9 @@ def main():
             pending.sort(key=lambda j:(j not in first,min(rank.get(g,0) for g in jobs[j]),j[0][0],j[2]))
         print(f"{out} | {len(done)}/{len(jobs)} validated | {len(pending)} pending | {a.workers} workers",flush=True)
         exact_pending=[j for j in pending if j[1]=="MILP"]
+        cpu_budget=sum(j[3] for j in pending if j[1]!="MILP")
+        mip_budget=sum(j[3] for j in exact_pending)
+        print(f"Remaining budget: {cpu_budget/3600:.2f} CPU-hours + {mip_budget/3600:.2f} serial MILP hours; ideal allocated time {cpu_budget/a.workers/3600+mip_budget/3600:.2f} h (excludes overhead)",flush=True)
         pending=[j for j in pending if j[1]!="MILP"]
         if pending:
             with ProcessPoolExecutor(max_workers=a.workers,mp_context=get_context("spawn")) as pool:
