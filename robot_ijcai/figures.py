@@ -51,12 +51,19 @@ def main(out):
             save(fig,group)
     anyt=read("anytime.csv")
     if not anyt.empty:
-        sub=anyt[anyt.groups.str.split(";").apply(lambda g: "main" in g) & anyt.method.isin(["TSR","ALNS","GA","Proposed"])]
-        if not sub.empty:
-            pivot=sub.pivot_table(index=["case","seed","checkpoint"],columns="method",values="ratio").dropna()
-            if not pivot.empty:
-                ax=pivot.groupby("checkpoint").mean().plot(marker="o",figsize=(6,3.2))
-                ax.set_ylabel("Makespan / common initial");ax.set_xlabel("CPU seconds");save(ax.figure,"anytime")
+        for group,name in (("main","anytime"),("long_budget","anytime_long_budget")):
+            sub=anyt[anyt.groups.str.split(";").apply(lambda g: group in g) & anyt.method.isin(["TSR","ALNS","GA","Proposed"])]
+            if not sub.empty:
+                pivot=sub.pivot_table(index=["case","seed","checkpoint"],columns="method",values="ratio").reindex(columns=["TSR","ALNS","GA","Proposed"]).dropna()
+                if not pivot.empty:
+                    # Keep the same matched case/seed cohort at all plotted checkpoints.
+                    checkpoints=pivot.index.get_level_values("checkpoint").unique()
+                    count=pivot.reset_index().groupby(["case","seed"]).checkpoint.nunique()
+                    complete=count[count==len(checkpoints)].index
+                    pivot=pivot[pivot.index.droplevel("checkpoint").isin(complete)]
+                    if not pivot.empty:
+                        ax=pivot.groupby("checkpoint").mean().plot(marker="o",figsize=(6,3.2))
+                        ax.set_ylabel("Makespan / common initial");ax.set_xlabel("CPU seconds");save(ax.figure,name)
     print("Figures:",target)
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--out",required=True);main(p.parse_args().out)
